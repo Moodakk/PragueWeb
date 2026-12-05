@@ -1,0 +1,24 @@
+{
+  "name": "malo-prague-commute",
+  "version": "1.0.0",
+  "description": "Мапа доїзду до MALO CLINIC Prague: зони, райони та зупинки Праги з доїздом громадським транспортом PID до 60 хвилин.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "import": "node scripts/import.js",
+    "update": "node scripts/import.js --update",
+    "verify": "node scripts/verify.js",
+    "start": "node scripts/start.js",
+    "build:win": "node scripts/build-win.js",
+    "install:win": "node scripts/install-win.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "proj4": "^2.15.0",
+    "yauzl": "^3.2.0"
+  }
+}
