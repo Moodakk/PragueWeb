@@ -1,0 +1,79 @@
+{
+  "clinic": {
+    "name": "MALO CLINIC Prague",
+    "address": "Kateřinská 487/18, Nové Město, 120 00 Praha 2",
+    "admCode": 21730385,
+    "street": "Kateřinská",
+    "entranceOverride": null
+  },
+  "timezone": "Europe/Prague",
+  "walkSpeedMps": 1.25,
+  "stepsFactor": 1.4,
+  "boardingBufferSeconds": 120,
+  "minTransferSeconds": 60,
+  "maxAccessWalkMinutes": 30,
+  "maxWalkOnlyMinutes": 30,
+  "maxEgressWalkMinutes": 20,
+  "maxTransferWalkMinutes": 8,
+  "stopAccessWalkMinutes": 10,
+  "arrivalWindowMinutes": 60,
+  "earlyArrivalFlagMinutes": 15,
+  "maxVehicles": 3,
+  "blockMaxLayoverMinutes": 30,
+  "defaults": {
+    "arrivalTime": "08:00",
+    "maxMinutes": 60,
+    "maxTransfers": 2,
+    "sort": "transfers"
+  },
+  "limits": {
+    "maxMinutesUpperBound": 90,
+    "maxTransfersUpperBound": 2
+  },
+  "grid": {
+    "cellSizeMeters": 400,
+    "samplesPerCell": 5
+  },
+  "snap": {
+    "maxDistanceMeters": 150,
+    "namedStreetSlackMeters": 30,
+    "stopMaxDistanceMeters": 120,
+    "entranceMaxDistanceMeters": 80
+  },
+  "metro": {
+    "fallbackEntranceDetourFactor": 1.3,
+    "fallbackVerticalSeconds": 60,
+    "noEntranceVerticalSeconds": 120,
+    "gateSeconds": 5,
+    "stairSecondsPerStep": 0.6
+  },
+  "clipBBox": [14.15, 49.895, 14.78, 50.225],
+  "sources": {
+    "gtfsUrl": "https://data.pid.cz/PID_GTFS.zip",
+    "ruianUrlPattern": "https://vdp.cuzk.gov.cz/vymenny_format/csv/{date}_OB_ADR_csv.zip",
+    "ruianPragueFile": "554782",
+    "momcUrl": "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Prohlizeci_sluzba_nad_daty_RUIAN/MapServer/8/query?where=obec%3D554782&outFields=kod,nazev,obec,platiod&returnGeometry=true&outSR=4326&f=geojson",
+    "osmUrl": "https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf"
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "update": {
+    "enabled": true,
+    "dailyAt": "04:30",
+    "baseMaxAgeDays": 35,
+    "keepVersions": 3
+  },
+  "validation": {
+    "time": "08:00",
+    "minSuitableShare": 0.5,
+    "controls": [
+      { "stop": "I. P. Pavlova", "maxMinutes": 15 },
+      { "stop": "Černý Most", "maxMinutes": 60, "transit": true }
+    ]
+  },
+  "cache": {
+    "memoryEntries": 12
+  }
+}
