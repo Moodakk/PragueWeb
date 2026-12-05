@@ -12,6 +12,7 @@
     "update": "node scripts/import.js --update",
     "verify": "node scripts/verify.js",
     "start": "node scripts/start.js",
+    "build:win": "node scripts/build-win.js",
     "test": "node --test"
   },
   "dependencies": {
