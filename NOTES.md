@@ -43,7 +43,8 @@ scripts/verify.js — критерії приймання; test/ — модул�
 windows/MaloCommute.cs + scripts/build-win.js — Windows-застосунок (нижче)
 ```
 
-Деталі розрахунку, API й параметрів — у `README.md`.
+Деталі розрахунку, API й параметрів — у `docs/GUIDE.md`. `README.md` — коротка сторінка для GitHub
+(знімки `docs/map.png`, `docs/route.png`, посилання на завантаження з релізу).
 
 ## Windows-застосунок
 
