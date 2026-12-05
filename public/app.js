@@ -2,6 +2,7 @@
 /* global L */
 import * as F from './js/format.js';
 import { badge, badges, reasonText, routeHtml } from './js/route-html.js';
+import { T, Tn, LANGS, getLang, setLang, translatePage } from './js/i18n.js';
 
 const { esc, NBSP } = F;
 const $ = (id) => document.getElementById(id);
@@ -16,6 +17,19 @@ const els = {
   tablist: document.querySelector('.tabs'), tabs: [...document.querySelectorAll('[data-tab]')], panel: $('panel'),
 };
 const mobile = matchMedia('(max-width: 900px)');
+
+// Interface language: static texts of index.html, then the switcher (a choice reloads the page; filters stay in the URL).
+translatePage();
+$('langs').innerHTML = LANGS.map((l) => `<button type="button" lang="${l.id}" data-lang="${l.id}" title="${l.name}"`
+  + ` aria-label="${l.name}" aria-pressed="${l.id === getLang()}">${l.code}</button>`).join('');
+$('langs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lang]');
+  if (!b || b.dataset.lang === getLang()) return;
+  setLang(b.dataset.lang, { persist: true });
+  const url = new URL(location.href);
+  url.searchParams.delete('lang');
+  location.replace(url.href);
+});
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const PAGE = 100;
 const INK = '#131a24';
@@ -48,9 +62,29 @@ function debounce(fn, ms) {
 
 // ------------------------------------------------------------------ API
 
+/** Server errors in the interface language: the server answers in Ukrainian, its error code says what happened. */
+function serverMessage(status, body) {
+  if (getLang() === 'uk' && body?.message) return body.message;
+  switch (body?.error) {
+    case 'bad_date': return T('Невірна дата (очікується РРРР-ММ-ДД).');
+    case 'bad_time': return T('Невірний час прибуття (очікується ГГ:ХХ).');
+    case 'out_of_range': return T('Дата поза періодом дії розкладу.');
+    case 'not_found': return T('Не знайдено.');
+    case 'no_street': return T('Поблизу немає вулиці чи пішохідної стежки в межах 150 м.');
+    case 'bad_point': return T('Невірні координати.');
+    case 'network': return T('Сервер недоступний. Перевірте, чи запущено «npm start», і спробуйте ще раз.');
+    case 'bad_body': return T('Сервер повернув неочікувану відповідь.');
+    case 'internal': return T('Внутрішня помилка сервера.');
+    case 'running': return T('Оновлення вже виконується.');
+    case 'too_soon': return T('Оновлення запускалося щойно; спробуйте за кілька хвилин.');
+    case 'disabled': return T('Оновлення вимкнено.');
+    default: return T('Помилка сервера ({status}).', { status });
+  }
+}
+
 class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || `Помилка сервера (${status}).`);
+    super(serverMessage(status, body));
     this.status = status;
     this.body = body ?? {};
   }
@@ -62,7 +96,7 @@ async function api(path, { signal, method = 'GET', headers, text = false } = {})
     res = await fetch(path, { signal, method, headers, cache: 'no-store' });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
-    throw new ApiError(0, { error: 'network', message: 'Сервер недоступний. Перевірте, чи запущено «npm start», і спробуйте ще раз.' });
+    throw new ApiError(0, { error: 'network' });
   }
   noteVersion(res.headers.get('x-data-version'));
   let body = null;
@@ -72,7 +106,7 @@ async function api(path, { signal, method = 'GET', headers, text = false } = {})
     if (err.name === 'AbortError') throw err;
   }
   if (!res.ok) throw new ApiError(res.status, body);
-  if (body === null) throw new ApiError(res.status, { error: 'bad_body', message: 'Сервер повернув неочікувану відповідь.' });
+  if (body === null) throw new ApiError(res.status, { error: 'bad_body' });
   return body;
 }
 
@@ -85,7 +119,7 @@ function noteVersion(v) {
   if (first) return;
   clearTimeout(versionTimer);
   versionTimer = setTimeout(() => {
-    toast('Дані оновлено — результати перераховано за новим розкладом.');
+    toast(T('Дані оновлено — результати перераховано за новим розкладом.'));
     loadAll();
   }, 400);
 }
@@ -199,10 +233,10 @@ function writeFilters() {
 function updateWeekday() {
   const d = S.filters.date;
   const hol = F.isHoliday(d);
-  els.fWeekday.textContent = `${F.weekdayTxt(d)}${hol ? ', свято' : ''}`;
+  els.fWeekday.textContent = `${F.weekdayTxt(d)}${hol ? `, ${T('свято')}` : ''}`;
   els.fWeekday.classList.toggle('weekend', hol || F.isWeekend(d));
-  els.fWeekday.title = hol ? 'Державне свято в Чехії: розклад може відрізнятися від буднього'
-    : F.isWeekend(d) ? 'Вихідний: діє розклад вихідного дня' : '';
+  els.fWeekday.title = hol ? T('Державне свято в Чехії: розклад може відрізнятися від буднього')
+    : F.isWeekend(d) ? T('Вихідний: діє розклад вихідного дня') : '';
 }
 
 function updateExport() {
@@ -256,12 +290,12 @@ const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStree
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 // Keyless tiles: CARTO now watermarks requests without an API key. The light variant is OSM, muted in CSS so the zone colours read first.
 const baseLayers = {
-  'Світла мапа': L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTR, className: 'tiles-muted' }),
-  'Кольорова мапа': L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTR }),
+  [T('Світла мапа')]: L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTR, className: 'tiles-muted' }),
+  [T('Кольорова мапа')]: L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTR }),
 };
-baseLayers['Світла мапа'].addTo(map);
-map.attributionControl.addAttribution('Розклад © PID (ROPID)');
-map.attributionControl.addAttribution('Адреси © ČÚZK RÚIAN');
+baseLayers[T('Світла мапа')].addTo(map);
+map.attributionControl.addAttribution(T('Розклад © PID (ROPID)'));
+map.attributionControl.addAttribution(T('Адреси © ČÚZK RÚIAN'));
 map.createPane('vec').style.zIndex = '410';
 map.createPane('route').style.zIndex = '450';
 const vecR = L.canvas({ pane: 'vec', tolerance: 2 });
@@ -278,7 +312,7 @@ const markG = L.featureGroup().addTo(map);
 const hoverG = L.featureGroup().addTo(map);
 const ptsG = L.featureGroup().addTo(map);
 let clinicMarker = null;
-L.control.layers(baseLayers, { 'Межі районів': distG, 'Метро, трамваї, поїзди': railG, Автобуси: busG }, { collapsed: true }).addTo(map);
+L.control.layers(baseLayers, { [T('Межі районів')]: distG, [T('Метро, трамваї, поїзди')]: railG, [T('Автобуси')]: busG }, { collapsed: true }).addTo(map);
 
 /** Canvas draw order: cells, districts, buses, rail, stops, checked addresses of a zone (re-applied after a group is re-added). */
 function restack() {
@@ -306,23 +340,23 @@ function renderLegend() {
   const errs = (S.data?.summary.points.errors ?? 0) + (S.data?.summary.stops.errors ?? 0) > 0;
   const keys = [];
   if (S.tab === 'zones') {
-    keys.push([`background:${GREY};opacity:.6`, 'жодна адреса не встигає']);
-    keys.push(['background:#f8f9fa;box-shadow:inset 0 0 0 1px #c3cad4', 'немає адрес']);
-    keys.push(['box-shadow:inset 0 0 0 1.5px #7048e8', 'прогалина в даних доріг']);
-    if (errs) keys.push(['background:rgba(180,35,24,.12);box-shadow:inset 0 0 0 1.5px #b42318', 'помилка розрахунку']);
+    keys.push([`background:${GREY};opacity:.6`, T('жодна адреса не встигає')]);
+    keys.push(['background:#f8f9fa;box-shadow:inset 0 0 0 1px #c3cad4', T('немає адрес')]);
+    keys.push(['box-shadow:inset 0 0 0 1.5px #7048e8', T('прогалина в даних доріг')]);
+    if (errs) keys.push(['background:rgba(180,35,24,.12);box-shadow:inset 0 0 0 1.5px #b42318', T('помилка розрахунку')]);
   } else if (S.tab === 'districts') {
-    keys.push([`background:${GREY};opacity:.6`, 'жодна адреса не встигає']);
+    keys.push([`background:${GREY};opacity:.6`, T('жодна адреса не встигає')]);
   } else {
-    keys.push(['background:#adb5bd;width:10px;border-radius:50%', 'немає маршруту в межах фільтрів']);
+    keys.push(['background:#adb5bd;width:10px;border-radius:50%', T('немає маршруту в межах фільтрів')]);
   }
   const buffer = Math.round((S.meta?.boardingBufferSeconds ?? 120) / 60);
   const hint = S.tab === 'zones'
-    ? 'Колір — типовий (медіанний) час від адрес квадрата 400 м; насиченість — частка адрес, що встигають.'
+    ? T('Колір — типовий (медіанний) час від адрес квадрата {size}; насиченість — частка адрес, що встигають.', { size: `${S.meta?.cellSize ?? 400}${NBSP}${T('м')}` })
     : S.tab === 'districts'
-      ? 'Колір — медіанний час від адрес району; насиченість — частка адрес, що встигають.'
-      : `Час від зупинки до клініки, з ${buffer}${NBSP}хв запасу на посадку.`;
+      ? T('Колір — медіанний час від адрес району; насиченість — частка адрес, що встигають.')
+      : T('Час від зупинки до клініки, з {buffer} запасу на посадку.', { buffer: F.minTxt(buffer) });
   const open = !legendEl.classList.contains('collapsed');
-  legendEl.innerHTML = `<button type="button" class="lg-toggle lt" aria-expanded="${open}">Час доїзду, хв</button>`
+  legendEl.innerHTML = `<button type="button" class="lg-toggle lt" aria-expanded="${open}">${T('Час доїзду, хв')}</button>`
     + `<div class="body"><div class="ramp">${F.RAMP.map((c) => `<i style="background:${c}"></i>`).join('')}</div>`
     + `<div class="ticks">${F.rampTicks(max).map((t) => `<span>${t}</span>`).join('')}</div>`
     + `<div class="keys">${keys.map(([st, t]) => `<span><i style="${st}"></i>${t}</span>`).join('')}</div>`
@@ -482,22 +516,22 @@ function placeClinic(c) {
 
 function cellTip(lay) {
   const r = S.cellRows.get(lay._cid); const z = S.zoneById.get(lay._cid);
-  const head = z ? `<b>${esc(z.part)}</b>${z.district && z.district !== z.part ? ` <span class="tt-s">· ${esc(z.district)}</span>` : ''}` : '<b>Квадрат 400 м</b>';
-  if (!r) return `${head}<br><span class="tt-s">${lay._flags & 2 ? 'Адреси є, але в даних немає пішохідних шляхів до них' : 'Немає адрес'}</span>`;
+  const head = z ? `<b>${esc(z.part)}</b>${z.district && z.district !== z.part ? ` <span class="tt-s">· ${esc(z.district)}</span>` : ''}` : `<b>${T(T('Квадрат 400 м'))}</b>`;
+  if (!r) return `${head}<br><span class="tt-s">${lay._flags & 2 ? T('Адреси є, але в даних немає пішохідних шляхів до них') : T('Немає адрес')}</span>`;
   const [, points, ok, errors, med, mn, mx] = r;
   if (ok) {
     const range = mn !== mx ? ` (${mn}–${mx})` : '';
-    return `${head}<br>типово ${F.minTxt(Math.round(med))}${range} · встигають ${ok} з ${points} ${F.addrWord(points)}`;
+    return `${head}<br>${T('типово {min}{range} · встигають {ok} з {points} {addr}', { min: F.minTxt(Math.round(med)), range, ok, points, addr: F.addrWord(points) })}`;
   }
-  if (errors === points) return `${head}<br><span class="tt-s">Помилка розрахунку</span>`;
-  return `${head}<br><span class="tt-s">Жодна з ${points} ${F.addrWord(points)} не встигає</span>`;
+  if (errors === points) return `${head}<br><span class="tt-s">${T('Помилка розрахунку')}</span>`;
+  return `${head}<br><span class="tt-s">${T('Жодна з {points} {addr} не встигає', { points, addr: F.addrWord(points) })}</span>`;
 }
 
 function distTip(lay) {
   const d = S.districtByIndex.get(lay.feature.properties.index);
   if (!d) return `<b>${esc(lay.feature.properties.name)}</b>`;
   const body = d.ok
-    ? `типово ${F.minTxt(Math.round(d.medMinutes))} · встигають ${F.pct(d.share)} адрес`
+    ? T('типово {min} · встигають {share} адрес', { min: F.minTxt(Math.round(d.medMinutes)), share: F.pct(d.share) })
     : `<span class="tt-s">${esc(reasonText(d.reason, S.data.query, S.meta.method))}</span>`;
   return `<b>${esc(d.name)}</b><br>${body}`;
 }
@@ -506,8 +540,8 @@ function stopTip(lay) {
   const s = S.stopByGroup.get(lay._g);
   if (!s) return '';
   const body = s.ok
-    ? `${F.minTxt(s.minutes)} · ${s.walkOnly ? 'пішки' : F.trTxt(s.transfers)} · відправлення ${s.dep}`
-    : `<span class="tt-s">${s.error ? 'Помилка розрахунку' : esc(reasonText(s.reason, S.data.query, S.meta.method) || 'Немає маршруту')}</span>`;
+    ? `${F.minTxt(s.minutes)} · ${s.walkOnly ? T('пішки') : F.trTxt(s.transfers)} · ${T('відправлення {dep}', { dep: s.dep })}`
+    : `<span class="tt-s">${s.error ? T('Помилка розрахунку') : esc(reasonText(s.reason, S.data.query, S.meta.method) || T('Немає маршруту'))}</span>`;
   return `<b>${esc(s.name)}</b><br>${body}`;
 }
 
@@ -574,32 +608,32 @@ function fitPrague() {
 
 // ------------------------------------------------------------------ list, tabs, summary
 
-const { pl } = F;
 /** Median transfers; a median between two whole numbers reads «0–1 пересадка». */
 function trRange(m) {
   if (m == null) return '';
   if (Number.isInteger(m)) return F.trTxt(m);
   const hi = Math.ceil(m);
-  return `${Math.floor(m)}–${hi}${NBSP}${pl(hi, 'пересадка', 'пересадки', 'пересадок')}`;
+  return `${Math.floor(m)}–${hi}${NBSP}${Tn(hi, 'пересадка|пересадки|пересадок')}`;
 }
 /** Verb agreeing with a number: «підходить 21 зона», «підходять 22 зони». */
-const fitsVerb = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'підходить' : 'підходять');
-const zoneName = (z) => z.part ?? z.district ?? 'Квадрат 400 м';
+const fitsVerb = (n) => Tn(n, 'підходить|підходять|підходять');
+const fitsVars = (n) => { const v = fitsVerb(n); return { fits: v, Fits: v[0].toUpperCase() + v.slice(1) }; };
+const zoneName = (z) => z.part ?? z.district ?? T('Квадрат 400 м');
 
 function chipHtml(min, max) {
   if (min == null) return '<span class="chip none" aria-hidden="true"><b>—</b></span>';
   const bg = F.rampColor(min, max);
-  return `<span class="chip" style="background:${bg};color:${F.inkOn(bg)}"><b>${Math.round(min)}</b><small>хв</small></span>`;
+  return `<span class="chip" style="background:${bg};color:${F.inkOn(bg)}"><b>${Math.round(min)}</b><small>${T('хв')}</small></span>`;
 }
 
 /** Where most addresses of a zone or district board (or that they walk). */
 function topStopHtml(s) {
   if (!s) return '';
-  if (s.walk) return '<span class="ln walk">пішки</span><span>до клініки</span>';
-  return `${s.lines.length ? `<span class="lines">${badges(s.lines, lineOf)}</span>` : ''}<span>з ${esc(s.name)}</span>`;
+  if (s.walk) return `<span class="ln walk">${T('пішки')}</span><span>${T('до клініки')}</span>`;
+  return `${s.lines.length ? `<span class="lines">${badges(s.lines, lineOf)}</span>` : ''}<span>${T('з {name}', { name: esc(s.name) })}</span>`;
 }
 
-const foldStops = (stops) => (stops ?? []).flatMap((s) => [s.walk ? 'пішки' : s.name, ...(s.lines ?? [])]);
+const foldStops = (stops) => (stops ?? []).flatMap((s) => [s.walk ? T('пішки') : s.name, ...(s.lines ?? [])]);
 /** Selection keys (`_k`) and folded filter text (`_f`) of every list item. */
 function prepare(data) {
   for (const z of data.zones) {
@@ -616,7 +650,7 @@ function prepare(data) {
   }
 }
 
-const shareHtml = (it) => `<b>${F.pct(it.share)}</b><small>${it.ok} з ${it.points} ${F.addrWord(it.points)}</small>`;
+const shareHtml = (it) => `<b>${F.pct(it.share)}</b><small>${T('{ok} з {points} {addr}', { ok: it.ok, points: it.points, addr: F.addrWord(it.points) })}</small>`;
 
 function zoneRowHtml(z) {
   const other = z.district && z.district !== z.part ? `<span class="muted"> · ${esc(z.district)}</span>` : '';
@@ -632,7 +666,7 @@ function zoneRowHtml(z) {
 }
 
 function districtRowHtml(d, q) {
-  const sub = [d.obvod && d.obvod !== d.name ? esc(d.obvod) : '', d.zoneCount ? `${fitsVerb(d.zoneCount)} ${F.zonesTxt(d.zoneCount)}` : '']
+  const sub = [d.obvod && d.obvod !== d.name ? esc(d.obvod) : '', d.zoneCount ? T('{fits} {zones}', { fits: fitsVerb(d.zoneCount), zones: F.zonesTxt(d.zoneCount) }) : '']
     .filter(Boolean).join(' · ');
   const s0 = d.stops[0];
   const tr = s0?.walk && d.medTransfers === 0 ? '' : trRange(d.medTransfers);
@@ -650,14 +684,14 @@ function stopRowHtml(s, q) {
   const shown = s.lines.slice(0, 8);
   const more = s.lines.length - shown.length;
   let why;
-  if (s.ok) why = s.walkOnly ? 'пішки до клініки' : `${F.trTxt(s.transfers)}${s.line ? ` · спочатку ${badge(s.line, lineOf(s.line))}` : ''}`;
-  else why = s.error ? 'Помилка розрахунку' : esc(reasonText(s.reason, q, S.meta.method) || 'Немає маршруту');
+  if (s.ok) why = s.walkOnly ? T('пішки до клініки') : `${F.trTxt(s.transfers)}${s.line ? ` · ${T('спочатку {line}', { line: badge(s.line, lineOf(s.line)) })}` : ''}`;
+  else why = s.error ? T('Помилка розрахунку') : esc(reasonText(s.reason, q, S.meta.method) || T('Немає маршруту'));
   return {
     min: s.ok ? s.minutes : null,
     mid: `<span class="t">${esc(s.name)}</span>${s.district ? `<span class="s">${esc(s.district)}</span>` : ''}`
       + `${shown.length ? `<span class="m"><span class="lines">${badges(shown, lineOf)}</span>${more > 0 ? `<span>+${more}</span>` : ''}</span>` : ''}`
       + `<span class="why">${why}</span>`,
-    side: s.ok ? `<b>${s.dep}</b><small>старт</small>` : '',
+    side: s.ok ? `<b>${s.dep}</b><small>${T('старт')}</small>` : '',
   };
 }
 
@@ -671,9 +705,9 @@ function rowHtml(it, q) {
 
 const SKEL_W = [[72, 44, 58], [56, 68, 40], [80, 36, 54], [62, 52, 46], [74, 40, 64], [50, 60, 38]];
 const EMPTY = {
-  zones: '<b>Жодна зона не встигає</b>Збільште кількість хвилин, дозвольте більше пересадок або оберіть пізніший час прибуття.',
-  districts: '<b>Немає районів</b>Список районів порожній.',
-  stops: '<b>Немає зупинок</b>У межах Праги не знайдено зупинок PID.',
+  zones: T('<b>Жодна зона не встигає</b>Збільште кількість хвилин, дозвольте більше пересадок або оберіть пізніший час прибуття.'),
+  districts: T('<b>Немає районів</b>Список районів порожній.'),
+  stops: T('<b>Немає зупинок</b>У межах Праги не знайдено зупинок PID.'),
 };
 
 function renderList() {
@@ -695,7 +729,7 @@ function renderList() {
   const items = S.data[S.tab];
   const rows = ft ? items.filter((it) => F.matchFolded(it._f, ft)) : items;
   if (!rows.length) {
-    list.innerHTML = `<li class="empty-list">${ft ? '<b>Нічого не знайдено</b>Спробуйте іншу назву або очистьте фільтр.' : EMPTY[S.tab]}</li>`;
+    list.innerHTML = `<li class="empty-list">${ft ? T('<b>Нічого не знайдено</b>Спробуйте іншу назву або очистьте фільтр.') : EMPTY[S.tab]}</li>`;
     return;
   }
   const q = S.data.query;
@@ -703,8 +737,8 @@ function renderList() {
   const html = [];
   for (let i = 0; i < n; i++) html.push(rowHtml(rows[i], q));
   if (rows.length > n) {
-    html.push(`<li class="more"><button type="button" class="btn" data-more>Показати ще ${Math.min(PAGE, rows.length - n)}`
-      + ` (залишилось ${F.nf(rows.length - n)})</button></li>`);
+    html.push(`<li class="more"><button type="button" class="btn" data-more>${T('Показати ще {n} (залишилось {left})', { n: Math.min(PAGE, rows.length - n), left: F.nf(rows.length - n) })}`
+      + '</button></li>');
   }
   list.innerHTML = html.join('');
   if (focusKey) list.querySelector(`.row[data-key="${focusKey}"]`)?.focus({ preventScroll: true });
@@ -723,24 +757,26 @@ function renderSummary() {
   if (S.tab === 'zones') {
     const n = sm.zones.suitable; const m = sm.zones.withAddresses;
     main = n
-      ? `${fitsVerb(n)[0].toUpperCase()}${fitsVerb(n).slice(1)} <b>${F.nf(n)}</b> з ${F.nf(m)} ${pl(m, 'зони', 'зон', 'зон')}, де є адреси`
-      : `Жодна з ${F.nf(m)} ${pl(m, 'зони', 'зон', 'зон')}, де є адреси, не встигає`;
+      ? T('{Fits} <b>{n}</b> з {m} {zones}, де є адреси', { ...fitsVars(n), n: F.nf(n), m: F.nf(m), zones: Tn(m, 'зони|зон|зон') })
+      : T('Жодна з {m} {zones}, де є адреси, не встигає', { m: F.nf(m), zones: Tn(m, 'зони|зон|зон') });
   } else if (S.tab === 'districts') {
     const t = sm.districts.total;
-    main = `Адреси, що встигають, є в <b>${F.nf(sm.districts.withResult)}</b> з ${t} ${pl(t, 'району', 'районів', 'районів')}`;
+    main = T('Адреси, що встигають, є в <b>{n}</b> з {m} {districts}', { n: F.nf(sm.districts.withResult), m: t, districts: Tn(t, 'району|районів|районів') });
   } else {
     const n = sm.stops.nodesSuitable; const m = sm.stops.nodesInPrague;
-    main = `${fitsVerb(n)[0].toUpperCase()}${fitsVerb(n).slice(1)} <b>${F.nf(n)}</b> з ${F.nf(m)} ${pl(m, 'зупинки', 'зупинок', 'зупинок')} Праги`;
+    main = T('{Fits} <b>{n}</b> з {m} {stops} Праги', { ...fitsVars(n), n: F.nf(n), m: F.nf(m), stops: Tn(m, 'зупинки|зупинок|зупинок') });
     errors = sm.stops.errors;
   }
-  const cond = `прибуття до ${q.time}, ${F.dayTxt(F.intIso(q.date))} · до ${q.maxMinutes}${NBSP}хв · ${F.upToTr(q.maxTransfers)}`;
-  els.summary.innerHTML = `<div>${main}</div><div class="muted">${cond}${errors ? ` · помилок розрахунку: ${errors}` : ''}</div>`;
+  const cond = T('прибуття до {time}, {day} · до {limit} · {transfers}', {
+    time: q.time, day: F.dayTxt(F.intIso(q.date)), limit: F.minTxt(q.maxMinutes), transfers: F.upToTr(q.maxTransfers),
+  });
+  els.summary.innerHTML = `<div>${main}</div><div class="muted">${cond}${errors ? ` · ${T('помилок розрахунку: {n}', { n: errors })}` : ''}</div>`;
 }
 
 const PLACEHOLDER = {
-  zones: 'Фільтр: частина міста, вулиця, зупинка, лінія…',
-  districts: 'Фільтр: район, зупинка, лінія…',
-  stops: 'Фільтр: зупинка, район, лінія…',
+  zones: T('Фільтр: частина міста, вулиця, зупинка, лінія…'),
+  districts: T('Фільтр: район, зупинка, лінія…'),
+  stops: T('Фільтр: зупинка, район, лінія…'),
 };
 
 function syncTabs() {
@@ -834,17 +870,17 @@ function titleOf(key) {
   const t = S.titles.get(key);
   if (t) return t;
   const id = Number(key.slice(1));
-  if (key[0] === 'z') { const z = S.zoneById.get(id); return z ? zoneName(z) : 'Квадрат 400 м'; }
-  if (key[0] === 'd') return S.districtByIndex.get(id)?.name ?? 'Район';
-  if (key[0] === 's') return S.stopByGroup.get(id)?.name ?? 'Зупинка';
-  return key[0] === 'a' ? 'Адреса' : 'Точка на карті';
+  if (key[0] === 'z') { const z = S.zoneById.get(id); return z ? zoneName(z) : T('Квадрат 400 м'); }
+  if (key[0] === 'd') return S.districtByIndex.get(id)?.name ?? T('Район');
+  if (key[0] === 's') return S.stopByGroup.get(id)?.name ?? T('Зупинка');
+  return key[0] === 'a' ? T('Адреса') : T('Точка на карті');
 }
 
 function syncBack() {
   const prev = S.back.at(-1);
-  const t = prev ? `← ${titleOf(prev)}` : '← До списку';
+  const t = prev ? `← ${titleOf(prev)}` : T('← До списку');
   els.backBtn.textContent = t;
-  els.backBtn.title = prev ? `Назад: ${titleOf(prev)}` : 'Назад до списку';
+  els.backBtn.title = prev ? T('Назад: {title}', { title: titleOf(prev) }) : T('Назад до списку');
 }
 
 /**
@@ -937,7 +973,7 @@ async function renderDetail({ from, fit }) {
       + '<div class="dskel" aria-hidden="true"><i></i><i style="width:82%"></i><i style="width:64%"></i><i style="width:74%"></i></div>';
   }
   body.setAttribute('aria-busy', 'true');
-  if (key[0] !== 'd') setBusy('detail', 'Шукаю маршрут…');
+  if (key[0] !== 'd') setBusy('detail', T('Шукаю маршрут…'));
   let card;
   try {
     card = await CARDS[key[0]](key, ctl.signal);
@@ -965,7 +1001,9 @@ async function renderDetail({ from, fit }) {
 /** Route request; server and network failures come back as `{ failed }` so a card can still show its other parts. */
 async function routeFetch(params, signal) {
   try {
-    return await api(`/api/route?${new URLSearchParams(params)}&${qs()}`, { signal });
+    const r = await api(`/api/route?${new URLSearchParams(params)}&${qs()}`, { signal });
+    if (r.origin?.kind === 'point') r.origin.label = r.origin.street ? T('Точка на карті біля вулиці {street}', { street: r.origin.street }) : T('Точка на карті');
+    return r;
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     return { failed: err };
@@ -973,7 +1011,7 @@ async function routeFetch(params, signal) {
 }
 
 function routeBlock(r) {
-  if (!r) return '<div class="note">Немає адрес для розрахунку маршруту.</div>';
+  if (!r) return `<div class="note">${T('Немає адрес для розрахунку маршруту.')}</div>`;
   if (r.failed) return `<div class="note err">${esc(r.failed.message)}</div>`;
   return routeHtml(r, routeCtx());
 }
@@ -982,11 +1020,11 @@ function routeBlock(r) {
 function factsHtml(a) {
   if (!a || !(a.ok > 0)) return '';
   const lo = a.minMinutes; const hi = a.maxMinutes;
-  const range = lo != null && hi != null && lo !== hi ? `<small>від ${lo} до ${hi}${NBSP}хв</small>` : '';
+  const range = lo != null && hi != null && lo !== hi ? `<small>${T('від {lo} до {hi}', { lo, hi: F.minTxt(hi) })}</small>` : '';
   return '<dl class="facts">'
-    + `<div><dt>Типовий час</dt><dd>${F.minTxt(Math.round(a.medMinutes))}${range}</dd></div>`
-    + `<div><dt>Встигають</dt><dd>${F.pct(a.share)}<small>${a.ok} з ${a.points} ${F.addrWord(a.points)}</small></dd></div>`
-    + `<div><dt>Пересадки</dt><dd>${trRange(a.medTransfers)}<small>типово</small></dd></div></dl>`;
+    + `<div><dt>${T('Типовий час')}</dt><dd>${F.minTxt(Math.round(a.medMinutes))}${range}</dd></div>`
+    + `<div><dt>${T('Встигають')}</dt><dd>${F.pct(a.share)}<small>${T('{ok} з {points} {addr}', { ok: a.ok, points: a.points, addr: F.addrWord(a.points) })}</small></dd></div>`
+    + `<div><dt>${T('Пересадки')}</dt><dd>${trRange(a.medTransfers)}<small>${T('типово')}</small></dd></div></dl>`;
 }
 
 /** Link to a zone card with its median time on the ramp colour. */
@@ -998,7 +1036,7 @@ function zoneChip(id, label) {
     const bg = F.rampColor(z.medMinutes, maxNow());
     dot = `<i style="background:${bg};color:${F.inkOn(bg)}">${Math.round(z.medMinutes)}</i>`;
   } else dot = '<i class="none">—</i>';
-  const aria = z ? `${label}, типово ${Math.round(z.medMinutes)} хв` : `${label}, жодна адреса не встигає`;
+  const aria = z ? T('{label}, типово {min}', { label, min: F.minTxt(Math.round(z.medMinutes)) }) : T('{label}, жодна адреса не встигає', { label });
   return `<button type="button" class="zchip" data-z="${id}" aria-label="${esc(aria)}">${dot}${esc(label)}</button>`;
 }
 
@@ -1015,7 +1053,7 @@ function addrSub(o, extra) {
   if (o.district) {
     if (o.part && o.part !== o.district) parts.push(esc(o.part));
     parts.push(esc(o.district));
-  } else parts.push('поза межами Праги');
+  } else parts.push(T('поза межами Праги'));
   return `<div class="sub">${parts.join(' · ')}</div>`;
 }
 
@@ -1023,17 +1061,17 @@ function addrSub(o, extra) {
 
 /** The zone whose checked addresses are on the map: `points` = sample → point. */
 let zoneCtx = null;
-const rtTitle = (p, isRep) => `Маршрут від ${esc(p.label)}${isRep ? ' <small>· типова адреса квадрата</small>' : ''}`;
+const rtTitle = (p, isRep) => `${T('Маршрут від {label}', { label: esc(p.label) })}${isRep ? ` <small>· ${T('типова адреса квадрата')}</small>` : ''}`;
 const ptRank = (p) => (p.ok ? 0 : p.error ? 2 : 1);
 
 function ptHtml(p, pick) {
   let r;
   if (p.ok) {
-    const how = p.walkOnly ? '<span class="ln walk">пішки</span> ' : p.line ? `${badge(p.line, lineOf(p.line))} ` : '';
-    r = `${how}<b>${F.minTxt(p.minutes)}</b><small>${p.walkOnly ? 'без транспорту' : F.trTxt(p.transfers)}</small>`;
-  } else r = `<span class="bad">${p.error ? 'помилка' : 'не встигає'}</span>`;
+    const how = p.walkOnly ? `<span class="ln walk">${T('пішки')}</span> ` : p.line ? `${badge(p.line, lineOf(p.line))} ` : '';
+    r = `${how}<b>${F.minTxt(p.minutes)}</b><small>${p.walkOnly ? T('без транспорту') : F.trTxt(p.transfers)}</small>`;
+  } else r = `<span class="bad">${p.error ? T('помилка') : T('не встигає')}</span>`;
   return `<li><button type="button" data-sample="${p.sample}" aria-pressed="${p.sample === pick}">`
-    + `<span>${esc(p.label)}${p.stop ? `<small>з ${esc(p.stop)}</small>` : ''}</span><span class="r">${r}</span></button></li>`;
+    + `<span>${esc(p.label)}${p.stop ? `<small>${T('з {name}', { name: esc(p.stop) })}</small>` : ''}</span><span class="r">${r}</span></button></li>`;
 }
 
 async function zoneCard(key, signal) {
@@ -1049,34 +1087,34 @@ async function zoneCard(key, signal) {
   let r = null;
   if (pick != null) r = pick === known ? await early : await routeFetch({ sample: pick }, signal);
 
-  const title = zd.part ?? zd.districts?.[0] ?? 'Квадрат 400 м';
+  const title = zd.part ?? zd.districts?.[0] ?? T('Квадрат 400 м');
   const cs = S.meta.cellSize ?? 400;
-  const sub = [`Квадрат ${cs}${NBSP}×${NBSP}${cs}${NBSP}м`, ...(zd.districts ?? []).filter((d) => d !== zd.part).map(esc)].join(' · ');
+  const sub = [T('Квадрат {size}', { size: `${cs}${NBSP}×${NBSP}${cs}${NBSP}${T('м')}` }), ...(zd.districts ?? []).filter((d) => d !== zd.part).map(esc)].join(' · ');
   const st = zd.streets ?? [];
   const streets = st.length
-    ? `<p class="streets">Вулиці: ${esc(st.slice(0, 8).join(', '))}${st.length > 8 ? ` та ще ${st.length - 8}` : ''}</p>` : '';
+    ? `<p class="streets">${T('Вулиці: {list}', { list: esc(st.slice(0, 8).join(', ')) })}${st.length > 8 ? ` ${T('та ще {n}', { n: st.length - 8 })}` : ''}</p>` : '';
   const a = zd.aggregate;
   let notes;
   if (!a) {
     const [s, w, n, e] = zd.bounds;
     const c = `${((s + n) / 2).toFixed(5)},${((w + e) / 2).toFixed(5)}`;
     notes = zd.flags & 2
-      ? '<div class="note warn">У квадраті є адреси, але в даних OpenStreetMap поруч немає пішохідних шляхів — час не розраховано.</div>'
-      : '<div class="note">У цьому квадраті немає адрес.</div>';
-    notes += `<p><button type="button" class="btn" data-act="center" data-c="${c}">Розрахувати від центру квадрата</button></p>`;
+      ? `<div class="note warn">${T('У квадраті є адреси, але в даних OpenStreetMap поруч немає пішохідних шляхів — час не розраховано.')}</div>`
+      : `<div class="note">${T('У цьому квадраті немає адрес.')}</div>`;
+    notes += `<p><button type="button" class="btn" data-act="center" data-c="${c}">${T('Розрахувати від центру квадрата')}</button></p>`;
   } else {
     const f = S.filters;
     notes = a.ok === 0 && a.errors < a.points
-      ? `<div class="note warn">Жодна з ${a.points} ${F.addrWord(a.points)} не встигає в межах фільтрів (до ${f.max}${NBSP}хв, ${F.upToTr(f.tr)}).</div>`
+      ? `<div class="note warn">${T('Жодна з {points} {addr} не встигає в межах фільтрів (до {limit}, {transfers}).', { points: a.points, addr: F.addrWord(a.points), limit: F.minTxt(f.max), transfers: F.upToTr(f.tr) })}</div>`
       : factsHtml(a);
-    if (a.errors) notes += `<div class="note err">Для ${a.errors} ${F.addrWord(a.errors)} маршрут не вдалося розрахувати.</div>`;
+    if (a.errors) notes += `<div class="note err">${T('Для {n} {addr} маршрут не вдалося розрахувати.', { n: a.errors, addr: F.addrWord(a.errors) })}</div>`;
   }
   const pp = pick != null ? pmap.get(pick) : null;
   const route = `<h3 id="rtH" tabindex="-1"${pp ? '' : ' hidden'}>${pp ? rtTitle(pp, pick === zd.rep) : ''}</h3>`
     + `<div id="rt"${pp ? '' : ' hidden'}>${pp ? routeBlock(r) : ''}</div>`;
   const sorted = [...pts].sort((x, y) => ptRank(x) - ptRank(y) || (x.minutes ?? 1e9) - (y.minutes ?? 1e9) || x.label.localeCompare(y.label, 'cs'));
   const list = pts.length
-    ? `<h3>Перевірені адреси · ${pts.length} <small>— натисніть, щоб побачити маршрут</small></h3><ul class="pts">${sorted.map((p) => ptHtml(p, pick)).join('')}</ul>`
+    ? `<h3>${T('Перевірені адреси · {n} <small>— натисніть, щоб побачити маршрут</small>', { n: pts.length })}</h3><ul class="pts">${sorted.map((p) => ptHtml(p, pick)).join('')}</ul>`
     : '';
   const ctx = { key, id, rep: zd.rep, points: pmap };
   return {
@@ -1111,8 +1149,8 @@ async function zoneCard(key, signal) {
 ptsG.bindTooltip((lay) => {
   const p = zoneCtx?.points.get(lay._sample);
   if (!p) return '';
-  const body = p.ok ? `${F.minTxt(p.minutes)} · ${p.walkOnly ? 'пішки' : F.trTxt(p.transfers)}`
-    : `<span class="tt-s">${p.error ? 'помилка розрахунку' : 'не встигає'}</span>`;
+  const body = p.ok ? `${F.minTxt(p.minutes)} · ${p.walkOnly ? T('пішки') : F.trTxt(p.transfers)}`
+    : `<span class="tt-s">${p.error ? T('помилка розрахунку') : T('не встигає')}</span>`;
   return `<b>${esc(p.label)}</b><br>${body}`;
 }, tipOpts);
 ptsG.on('click', (e) => { if (!S.pointMode) loadPoint(e.layer._sample, 'map'); });
@@ -1142,7 +1180,7 @@ async function loadPoint(sample, from) {
   const ctl = new AbortController();
   S.pCtl = ctl;
   rt.classList.add('stale');
-  setBusy('point', 'Шукаю маршрут…');
+  setBusy('point', T('Шукаю маршрут…'));
   const r = await routeFetch({ sample }, ctl.signal).catch(() => null);
   if (seq !== S.pSeq) return;
   setBusy('point');
@@ -1154,26 +1192,26 @@ async function loadPoint(sample, from) {
 // district, stop, address and point cards
 
 function districtCard(key) {
-  if (!S.data) throw new Error('Немає результатів для поточних фільтрів.');
+  if (!S.data) throw new Error(T('Немає результатів для поточних фільтрів.'));
   const d = S.districtByIndex.get(Number(key.slice(1)));
-  if (!d) throw new Error('Район не знайдено.');
+  if (!d) throw new Error(T('Район не знайдено.'));
   const q = S.data.query;
-  const sub = [d.obvod && d.obvod !== d.name ? `округ ${esc(d.obvod)}` : '', d.zoneCount ? `${fitsVerb(d.zoneCount)} ${F.zonesTxt(d.zoneCount)}` : '']
+  const sub = [d.obvod && d.obvod !== d.name ? T('округ {name}', { name: esc(d.obvod) }) : '', d.zoneCount ? T('{fits} {zones}', { fits: fitsVerb(d.zoneCount), zones: F.zonesTxt(d.zoneCount) }) : '']
     .filter(Boolean).join(' · ');
   const facts = d.ok > 0 ? factsHtml(d)
-    : `<div class="note warn">${esc(reasonText(d.reason, q, S.meta.method) || 'Жодна адреса району не встигає в межах фільтрів.')}</div>`;
+    : `<div class="note warn">${esc(reasonText(d.reason, q, S.meta.method) || T('Жодна адреса району не встигає в межах фільтрів.'))}</div>`;
   const tops = d.ok > 0 && d.stops?.length
-    ? `<h3>Звідки найчастіше їдуть</h3><ul class="tops">${d.stops.map((s) => `<li>${topStopHtml(s)}`
-      + `<span class="n">${s.n}${NBSP}${pl(s.n, 'адреса', 'адреси', 'адрес')}</span></li>`).join('')}</ul>`
+    ? `<h3>${T('Звідки найчастіше їдуть')}</h3><ul class="tops">${d.stops.map((s) => `<li>${topStopHtml(s)}`
+      + `<span class="n">${s.n}${NBSP}${Tn(s.n, 'адреса|адреси|адрес')}</span></li>`).join('')}</ul>`
     : '';
   const ids = d.zones ?? [];
   const chips = ids.map((id) => {
     const z = S.zoneById.get(id);
-    return zoneChip(id, z?.streets?.length ? z.streets.slice(0, 2).join(', ') : z ? zoneName(z) : 'Квадрат 400 м');
+    return zoneChip(id, z?.streets?.length ? z.streets.slice(0, 2).join(', ') : z ? zoneName(z) : T('Квадрат 400 м'));
   });
   const zones = d.zoneCount
-    ? `<h3>Зони, що встигають · ${d.zoneCount}</h3><div class="chips">${chips.join('')}</div>`
-      + (d.zoneCount > ids.length ? `<p class="muted">Показано ${ids.length} найкращих з ${d.zoneCount}. Решта — у вкладці «Зони».</p>` : '')
+    ? `<h3>${T('Зони, що встигають · {n}', { n: d.zoneCount })}</h3><div class="chips">${chips.join('')}</div>`
+      + (d.zoneCount > ids.length ? `<p class="muted">${T('Показано {n} найкращих з {total}. Решта — у вкладці «Зони».', { n: ids.length, total: d.zoneCount })}</p>` : '')
     : '';
   return {
     title: d.name,
@@ -1194,11 +1232,11 @@ async function stopCard(key, signal) {
   const r = await routeFetch({ group: Number(key.slice(1)) }, signal);
   if (r.failed) throw r.failed;
   const o = r.origin;
-  const sub = o.district ? `Зупинка · ${esc(o.district)}` : 'Зупинка поза межами Праги';
+  const sub = o.district ? T('Зупинка · {district}', { district: esc(o.district) }) : T('Зупинка поза межами Праги');
   const lines = o.lines?.length ? `<div class="rh-lines">${badges(o.lines, lineOf)}</div>` : '';
   return {
     title: o.label,
-    html: `<h2 tabindex="-1">${esc(o.label)}</h2><div class="sub">${sub}</div>${lines}<h3>Маршрут від зупинки</h3>${routeBlock(r)}`,
+    html: `<h2 tabindex="-1">${esc(o.label)}</h2><div class="sub">${sub}</div>${lines}<h3>${T('Маршрут від зупинки')}</h3>${routeBlock(r)}`,
     after: ({ fit, from }) => { markG.clearLayers(); ptsG.clearLayers(); drawRoute(r, { fit, from }); },
   };
 }
@@ -1207,7 +1245,9 @@ function nearHtml(o) {
   const zid = o.lat != null ? zoneAt(o.lat, o.lon) : null;
   if (zid == null) return '';
   const cs = S.meta.cellSize ?? 400;
-  return `<h3>Поруч</h3><div class="chips">${zoneChip(zid, `Квадрат ${cs}${NBSP}м, де розташована ${o.kind === 'address' ? 'адреса' : 'точка'}`)}</div>`;
+  const size = `${cs}${NBSP}${T('м')}`;
+  const what = o.kind === 'address' ? T('Квадрат {size}, де розташована адреса', { size }) : T('Квадрат {size}, де розташована точка', { size });
+  return `<h3>${T('Поруч')}</h3><div class="chips">${zoneChip(zid, what)}</div>`;
 }
 
 async function addressCard(key, signal) {
@@ -1224,7 +1264,7 @@ async function addressCard(key, signal) {
   const o = r.origin;
   return {
     title: o.label,
-    html: `<h2 tabindex="-1">${esc(o.label)}</h2>${addrSub(o)}<h3>Маршрут</h3>${routeBlock(r)}${nearHtml(o)}`,
+    html: `<h2 tabindex="-1">${esc(o.label)}</h2>${addrSub(o)}<h3>${T('Маршрут')}</h3>${routeBlock(r)}${nearHtml(o)}`,
     after: ({ fit, from }) => { markG.clearLayers(); ptsG.clearLayers(); drawRoute(r, { fit, from }); },
   };
 }
@@ -1234,22 +1274,23 @@ async function pointCard(key, signal) {
   const r = await routeFetch({ lat, lon }, signal);
   if (r.failed) {
     return {
-      title: 'Точка на карті',
-      html: `<h2 tabindex="-1">Точка на карті</h2><div class="sub">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>`
+      title: T('Точка на карті'),
+      html: `<h2 tabindex="-1">${T('Точка на карті')}</h2><div class="sub">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>`
         + `<div class="note err">${esc(r.failed.message)}</div>`,
       after: ({ fit, from }) => { markG.clearLayers(); ptsG.clearLayers(); drawPins({ picked: { lat, lon } }, { fit, from }); },
     };
   }
   const o = r.origin;
-  const sub = o.kind === 'address' ? addrSub(o, 'найближчий будинок до вибраної точки')
-    : `<div class="sub">${o.district ? esc(o.district) : 'поза межами Праги'}</div>`;
+  const sub = o.kind === 'address' ? addrSub(o, T('найближчий будинок до вибраної точки'))
+    : `<div class="sub">${o.district ? esc(o.district) : T('поза межами Праги')}</div>`;
   const note = o.kind === 'point'
-    ? `<div class="note">Будинку з адресою в радіусі 60${NBSP}м немає — маршрут від найближчої вулиці`
-      + `${o.snapDistance != null ? ` (${F.meters(o.snapDistance)} від точки)` : ''}.</div>`
+    ? `<div class="note">${T('Будинку з адресою в радіусі {r} немає — маршрут від найближчої вулиці{dist}.', {
+        r: `60${NBSP}${T('м')}`, dist: o.snapDistance != null ? ` (${T('{d} від точки', { d: F.meters(o.snapDistance) })})` : '',
+      })}</div>`
     : '';
   return {
     title: o.label,
-    html: `<h2 tabindex="-1">${esc(o.label)}</h2>${sub}${note}<h3>Маршрут</h3>${routeBlock(r)}${nearHtml(o)}`,
+    html: `<h2 tabindex="-1">${esc(o.label)}</h2>${sub}${note}<h3>${T('Маршрут')}</h3>${routeBlock(r)}${nearHtml(o)}`,
     after: ({ fit, from }) => { markG.clearLayers(); ptsG.clearLayers(); drawRoute(r, { fit, from }); },
   };
 }
@@ -1430,9 +1471,9 @@ function renderSearch(err) {
   const r = S.sResults;
   els.qList.innerHTML = err || !r.length
     ? `<li class="empty" role="option" aria-disabled="true">${esc(err ? err.message
-      : 'Нічого не знайдено. Спробуйте вулицю з номером будинку, напр. «Vinohradská 12», або назву зупинки.')}</li>`
+      : T('Нічого не знайдено. Спробуйте вулицю з номером будинку, напр. «Vinohradská 12», або назву зупинки.'))}</li>`
     : r.map((it, i) => `<li role="option" id="qo${i}" data-i="${i}" aria-selected="false">`
-      + `<span class="k">${it.kind === 'stop' ? 'зупинка' : 'адреса'}</span>`
+      + `<span class="k">${it.kind === 'stop' ? T('зупинка') : T('адреса')}</span>`
       + `<span><span class="l">${esc(it.label)}</span>${it.sub ? `<span class="s">${esc(it.sub)}</span>` : ''}</span></li>`).join('');
   els.qList.hidden = false;
   els.q.setAttribute('aria-expanded', 'true');
@@ -1536,13 +1577,13 @@ function setPointMode(on) {
   els.pointBtn.setAttribute('aria-pressed', String(on));
   document.body.classList.toggle('picking', on);
   hover(null);
-  if (on) toast('Натисніть на карті місце, звідки рахувати маршрут. Щоб скасувати — натисніть кнопку ще раз.');
+  if (on) toast(T('Натисніть на карті місце, звідки рахувати маршрут. Щоб скасувати — натисніть кнопку ще раз.'));
 }
 
 function pickPoint(ll) {
   setPointMode(false);
   if (!S.meta?.ready || !S.filters) {
-    toast('Дані ще не завантажено — спробуйте за хвилину.');
+    toast(T('Дані ще не завантажено — спробуйте за хвилину.'));
     return;
   }
   const w = ll.wrap();
@@ -1596,7 +1637,7 @@ async function startUpdate() {
     const r = await api('/api/update', { method: 'POST', headers: { 'x-malo': '1' } });
     S.update = r.update;
     if (S.meta) S.meta.update = r.update;
-    toast('Оновлення запущено. Карта перерахується сама, щойно нові дані будуть готові.');
+    toast(T('Оновлення запущено. Карта перерахується сама, щойно нові дані будуть готові.'));
   } catch (err) {
     toast(err.message);
     if (err.body?.running) S.update = { ...upd(), running: true };
@@ -1635,54 +1676,53 @@ function helpHtml(dh) {
   const c = m.clinic ?? {};
   const mn = F.minTxt;
   const buf = Math.round((m.boardingBufferSeconds ?? 120) / 60);
-  const kmh = ((me.walkSpeedMps ?? 1.25) * 3.6).toFixed(1).replace('.', ',');
+  const kmh = F.nf(Math.round((me.walkSpeedMps ?? 1.25) * 36) / 10);
   const cs = m.cellSize ?? 400;
   const spc = me.samplesPerCell ?? 5;
   const lim = S.filters?.max ?? m.defaults?.maxMinutes ?? 60;
   const ext = (href, t) => `<a href="${href}" target="_blank" rel="noopener">${t}</a>`;
-  return '<h3>Що показує карта</h3>'
-    + `<p>Скільки триває дорога громадським транспортом PID від дому до <b>${esc(c.name ?? 'MALO CLINIC')}</b>${c.address ? ` (${esc(c.address)})` : ''},`
-    + ' якщо треба бути там до вибраного часу у вибраний день.</p>'
-    + '<p>Колір — типовий (медіанний) час: зелений — швидко, червоний — довго. Сірий — жодна адреса не встигає в межах фільтрів.'
-    + ' Що насиченіший колір, то більша частка адрес, які встигають.</p>'
-    + '<h3>Як рахується час</h3><ul>'
-    + `<li>Від дверей до дверей: пішки до зупинки, ${mn(buf)} запасу на посадку, поїздки з пересадками і пішки від зупинки до клініки.`
-    + ' Очікування вдома не входить — ви виходите якраз вчасно.</li>'
-    + `<li>Пішки — ${kmh}${NBSP}км/год вулицями й стежками OpenStreetMap: до зупинки не більше ${mn(me.maxAccessWalkMinutes ?? 30)},`
-    + ` від зупинки до клініки — до ${mn(me.maxEgressWalkMinutes ?? 20)}, дорога зовсім без транспорту — до ${mn(me.maxWalkOnlyMinutes ?? 30)}.</li>`
-    + `<li>На пересадку — щонайменше ${F.dur(me.minTransferSeconds ?? 60)}, пішки між зупинками — до ${mn(me.maxTransferWalkMinutes ?? 8)}.`
-    + ' Якщо ви не виходите, а вагон чи автобус лише їде далі під іншим номером, це не пересадка.</li>'
-    + `<li>Ліміт перевіряється до секунди: при ліміті ${lim}${NBSP}хв дорога ${lim}:00 встигає, а ${lim}:01 — уже ні. Хвилини у списках округлено вгору.</li>`
-    + '<li>Серед рейсів, що встигають, раніший виїзд обирається лише тоді, коли він скорочує дорогу більше, ніж на скільки раніше доведеться вийти.'
-    + ' Тож трамвай на 26 хв, що привозить за хвилину до терміну, кращий за трамвай на 25 хв, що привозить на годину раніше.</li>'
-    + `<li>Якщо вибраний маршрут привозить більш ніж на ${mn(m.earlyArrivalFlagMinutes ?? 15)} раніше, він має позначку.</li>`
-    + '<li>«Менше пересадок» спершу показує варіанти з меншою кількістю пересадок, а серед них — швидші; «Найшвидше» — навпаки.</li></ul>'
-    + '<h3>Зони, райони, зупинки</h3><ul>'
-    + `<li><b>Зони</b> — квадрати ${cs}${NBSP}×${NBSP}${cs}${NBSP}м. У кожному перевірено до ${spc} ${F.addrWord(spc)}, рівномірно розкиданих по квадрату;`
-    + ' показано медіанний час і частку адрес, що встигають.</li>'
-    + `<li><b>Райони</b> — ${m.counts?.districts ?? 57} міських частин Праги (MOMC). Для району зведено ті самі перевірені адреси, що лежать у його межах.`
-    + ' Вище стоять райони з більшою часткою адрес, що встигають, далі — за пересадками й часом відповідно до вибраного порядку.</li>'
-    + `<li><b>Зупинки</b> — час від самої зупинки, з тим самим запасом ${mn(buf)} на посадку, але без дороги до неї.</li></ul>`
-    + '<h3>Перевірити свою адресу</h3>'
-    + '<p>Введіть у пошук угорі вулицю з номером будинку; діакритику можна не ставити: «Vinohradska 12» знайде Vinohradská 12.'
-    + ' Або натисніть «Перевірити будинок на карті» й клацніть потрібне місце; так само працює правий клік, а на телефоні — довге натискання.</p>'
-    + `<p>Маршрут рахується від найближчого будинку з адресою в радіусі 60${NBSP}м від точки, а якщо такого немає — від найближчої вулиці`
-    + ` не далі ніж ${me.snapMaxDistanceMeters ?? 150}${NBSP}м.</p>`
-    + '<h3>Для рієлтора</h3>'
-    + '<p>«Копіювати для рієлтора (CZ)» копіює короткий список чеською для відкритої вкладки з тими самими фільтрами; кількість позицій вибирається поруч.'
-    + ' CSV — повний список для таблиці.</p>'
-    + `<h3 id="h-data" tabindex="-1">Дані й оновлення</h3><div id="hData" tabindex="-1">${dh}</div>`
-    + '<h3>Обмеження</h3><ul>'
-    + '<li>Лише плановий розклад: затримки, аварії й заміну автобусами, оголошену пізніше, не враховано.'
-    + ' Перед важливою поїздкою перевірте маршрут в IDOS — кнопка є під кожним маршрутом.</li>'
-    + `${c.entranceApproximate ? '<li>Вхід до клініки на карті визначено приблизно.</li>' : ''}`
-    + '<li>Розклад береться саме на вибрану дату, тож вихідні й свята — такі, як їх запланувала PID.</li>'
-    + '<li>Це орієнтир, а не гарантія. Перед підписанням договору оренди проїдьте маршрут самі в той час, коли їздитимете.</li></ul>'
-    + '<h3>Джерела й ліцензії</h3><ul>'
-    + `<li>Розклад — ${ext('https://pid.cz/o-systemu/opendata/', 'відкриті дані PID')} (ROPID), CC${NBSP}BY.</li>`
-    + `<li>Адреси й межі районів — RÚIAN © ${ext('https://cuzk.gov.cz/', 'ČÚZK')}, CC${NBSP}BY${NBSP}4.0.</li>`
-    + `<li>Вулиці, стежки й підкладка карти — © ${ext('https://www.openstreetmap.org/copyright', 'учасники OpenStreetMap')}, ODbL.</li>`
-    + `<li>Карта — ${ext('https://leafletjs.com/', 'Leaflet')} (BSD-2-Clause).</li></ul>`;
+  const li = (x) => `<li>${x}</li>`;
+  const m2 = `${cs}${NBSP}×${NBSP}${cs}${NBSP}${T('м')}`;
+  return `<h3>${T('Що показує карта')}</h3>`
+    + `<p>${T('Скільки триває дорога громадським транспортом PID від дому до {clinic}{address}, якщо треба бути там до вибраного часу у вибраний день.', {
+      clinic: `<b>${esc(c.name ?? 'MALO CLINIC')}</b>`, address: c.address ? ` (${esc(c.address)})` : '',
+    })}</p>`
+    + `<p>${T('Колір — типовий (медіанний) час: зелений — швидко, червоний — довго. Сірий — жодна адреса не встигає в межах фільтрів. Що насиченіший колір, то більша частка адрес, які встигають.')}</p>`
+    + `<h3>${T('Як рахується час')}</h3><ul>`
+    + li(T('Від дверей до дверей: пішки до зупинки, {buffer} запасу на посадку, поїздки з пересадками і пішки від зупинки до клініки. Очікування вдома не входить — ви виходите якраз вчасно.', { buffer: mn(buf) }))
+    + li(T('Пішки — {speed} вулицями й стежками OpenStreetMap: до зупинки не більше {access}, від зупинки до клініки — до {egress}, дорога зовсім без транспорту — до {walk}.', {
+      speed: `${kmh}${NBSP}${T('км/год')}`, access: mn(me.maxAccessWalkMinutes ?? 30), egress: mn(me.maxEgressWalkMinutes ?? 20), walk: mn(me.maxWalkOnlyMinutes ?? 30),
+    }))
+    + li(T('На пересадку — щонайменше {min}, пішки між зупинками — до {walk}. Якщо ви не виходите, а вагон чи автобус лише їде далі під іншим номером, це не пересадка.', {
+      min: F.dur(me.minTransferSeconds ?? 60), walk: mn(me.maxTransferWalkMinutes ?? 8),
+    }))
+    + li(T('Ліміт перевіряється до секунди: при ліміті {limit} дорога {ok} встигає, а {late} — уже ні. Хвилини у списках округлено вгору.', { limit: mn(lim), ok: `${lim}:00`, late: `${lim}:01` }))
+    + li(T('Серед рейсів, що встигають, раніший виїзд обирається лише тоді, коли він скорочує дорогу більше, ніж на скільки раніше доведеться вийти. Тож трамвай на 26 хв, що привозить за хвилину до терміну, кращий за трамвай на 25 хв, що привозить на годину раніше.'))
+    + li(T('Якщо вибраний маршрут привозить більш ніж на {min} раніше, він має позначку.', { min: mn(m.earlyArrivalFlagMinutes ?? 15) }))
+    + li(T('«Менше пересадок» спершу показує варіанти з меншою кількістю пересадок, а серед них — швидші; «Найшвидше» — навпаки.'))
+    + `</ul><h3>${T('Зони, райони, зупинки')}</h3><ul>`
+    + li(T('<b>Зони</b> — квадрати {size}. У кожному перевірено до {n} {addr}, рівномірно розкиданих по квадрату; показано медіанний час і частку адрес, що встигають.', { size: m2, n: spc, addr: F.addrWord(spc) }))
+    + li(T('<b>Райони</b> — {n} міських частин Праги (MOMC). Для району зведено ті самі перевірені адреси, що лежать у його межах. Вище стоять райони з більшою часткою адрес, що встигають, далі — за пересадками й часом відповідно до вибраного порядку.', { n: m.counts?.districts ?? 57 }))
+    + li(T('<b>Зупинки</b> — час від самої зупинки, з тим самим запасом {buffer} на посадку, але без дороги до неї.', { buffer: mn(buf) }))
+    + `</ul><h3>${T('Перевірити свою адресу')}</h3>`
+    + `<p>${T('Введіть у пошук угорі вулицю з номером будинку; діакритику можна не ставити: «Vinohradska 12» знайде Vinohradská 12. Або натисніть «Перевірити будинок на карті» й клацніть потрібне місце; так само працює правий клік, а на телефоні — довге натискання.')}</p>`
+    + `<p>${T('Маршрут рахується від найближчого будинку з адресою в радіусі {r} від точки, а якщо такого немає — від найближчої вулиці не далі ніж {max}.', {
+      r: `60${NBSP}${T('м')}`, max: `${me.snapMaxDistanceMeters ?? 150}${NBSP}${T('м')}`,
+    })}</p>`
+    + `<h3>${T('Для рієлтора')}</h3>`
+    + `<p>${T('«Копіювати для рієлтора (CZ)» копіює короткий список чеською для відкритої вкладки з тими самими фільтрами; кількість позицій вибирається поруч. CSV — повний список для таблиці.')}</p>`
+    + `<h3 id="h-data" tabindex="-1">${T('Дані й оновлення')}</h3><div id="hData" tabindex="-1">${dh}</div>`
+    + `<h3>${T('Обмеження')}</h3><ul>`
+    + li(T('Лише плановий розклад: затримки, аварії й заміну автобусами, оголошену пізніше, не враховано. Перед важливою поїздкою перевірте маршрут в IDOS — кнопка є під кожним маршрутом.'))
+    + (c.entranceApproximate ? li(T('Вхід до клініки на карті визначено приблизно.')) : '')
+    + li(T('Розклад береться саме на вибрану дату, тож вихідні й свята — такі, як їх запланувала PID.'))
+    + li(T('Це орієнтир, а не гарантія. Перед підписанням договору оренди проїдьте маршрут самі в той час, коли їздитимете.'))
+    + `</ul><h3>${T('Джерела й ліцензії')}</h3><ul>`
+    + li(T('Розклад — {link} (ROPID), {licence}.', { link: ext('https://pid.cz/o-systemu/opendata/', T('відкриті дані PID')), licence: `CC${NBSP}BY` }))
+    + li(T('Адреси й межі районів — RÚIAN © {link}, {licence}.', { link: ext('https://cuzk.gov.cz/', 'ČÚZK'), licence: `CC${NBSP}BY${NBSP}4.0` }))
+    + li(T('Вулиці, стежки й підкладка карти — © {link}, ODbL.', { link: ext('https://www.openstreetmap.org/copyright', T('учасники OpenStreetMap')) }))
+    + li(T('Карта — {link} (BSD-2-Clause).', { link: ext('https://leafletjs.com/', 'Leaflet') }))
+    + '</ul>';
 }
 
 function helpDataHtml() {
@@ -1694,25 +1734,25 @@ function helpDataHtml() {
     const src = m.sources ?? {};
     const n = m.counts ?? {};
     const vf = isoOf(m.validFrom); const vt = isoOf(m.validTo);
-    row('Розклад PID', vf && vt ? `${F.dateShort(vf)} – ${F.dateLong(vt)}` : '—', `завантажено ${F.stamp(src.gtfs?.downloaded)}`);
-    row('Адреси RÚIAN', n.addresses != null ? `${F.nf(n.addresses)} ${pl(n.addresses, 'адреса', 'адреси', 'адрес')}` : '—',
-      `завантажено ${F.stamp(src.ruian?.downloaded)}`);
-    row('Райони MOMC', n.districts != null ? `${n.districts} ${pl(n.districts, 'район', 'райони', 'районів')}` : '—',
-      `завантажено ${F.stamp(src.momc?.downloaded)}`);
-    row('Вулиці OSM', `завантажено ${F.stamp(src.osm?.downloaded)}`);
-    row('Версія даних', esc(m.version ?? '—'), m.activated ? `активна з ${F.stamp(m.activated)}` : '');
+    row(T('Розклад PID'), vf && vt ? `${F.dateShort(vf)} – ${F.dateLong(vt)}` : '—', T('завантажено {when}', { when: F.stamp(src.gtfs?.downloaded) }));
+    row(T('Адреси RÚIAN'), n.addresses != null ? `${F.nf(n.addresses)} ${Tn(n.addresses, 'адреса|адреси|адрес')}` : '—',
+      T('завантажено {when}', { when: F.stamp(src.ruian?.downloaded) }));
+    row(T('Райони MOMC'), n.districts != null ? `${n.districts} ${Tn(n.districts, 'район|райони|районів')}` : '—',
+      T('завантажено {when}', { when: F.stamp(src.momc?.downloaded) }));
+    row(T('Вулиці OSM'), T('завантажено {when}', { when: F.stamp(src.osm?.downloaded) }));
+    row(T('Версія даних'), esc(m.version ?? '—'), m.activated ? T('активна з {when}', { when: F.stamp(m.activated) }) : '');
   }
   let next = '';
   if (u.enabled && u.nextRun) {
     const [d, t] = String(u.nextRun).split(' ');
-    if (isoOf(d)) next = `наступне: ${F.dateShort(d)}, ${esc(t ?? '')}`;
+    if (isoOf(d)) next = T('наступне: {date}, {time}', { date: F.dateShort(d), time: esc(t ?? '') });
   }
-  row('Автооновлення', u.enabled ? `щодня о ${esc(u.dailyAt ?? m?.method?.updateDailyAt ?? '')}` : 'вимкнено', next);
-  row('Останнє успішне', u.lastSuccess ? F.stamp(u.lastSuccess) : 'ще не було');
-  if (failedLast(u)) row('Остання помилка', F.stamp(u.lastError.at), esc(u.lastError.message ?? ''));
-  const tail = u.running || u.importRunning ? '<p class="muted">Оновлення виконується…</p>'
-    : u.enabled ? '<p><button type="button" class="btn small" data-act="update">Оновити зараз</button></p>'
-      : '<p class="muted">Щоб оновити дані, виконайте <code>npm run import</code> — сервер підхопить нову версію сам.</p>';
+  row(T('Автооновлення'), u.enabled ? T('щодня о {time}', { time: esc(u.dailyAt ?? m?.method?.updateDailyAt ?? '') }) : T('вимкнено'), next);
+  row(T('Останнє успішне'), u.lastSuccess ? F.stamp(u.lastSuccess) : T('ще не було'));
+  if (failedLast(u)) row(T('Остання помилка'), F.stamp(u.lastError.at), esc(u.lastError.message ?? ''));
+  const tail = u.running || u.importRunning ? `<p class="muted">${T('Оновлення виконується…')}</p>`
+    : u.enabled ? `<p><button type="button" class="btn small" data-act="update">${T('Оновити зараз')}</button></p>`
+      : `<p class="muted">${T('Щоб оновити дані, виконайте <code>npm run import</code> — сервер підхопить нову версію сам.')}</p>`;
   return `<table><tbody>${rows.join('')}</tbody></table>${tail}`;
 }
 
@@ -1735,12 +1775,12 @@ let copying = false;
 async function copyShortlist() {
   if (copying || !S.data || !S.filters) return;
   copying = true;
-  setBusy('copy', 'Готую список…');
+  setBusy('copy', T('Готую список…'));
   try {
     const text = await api(`/api/shortlist?kind=${S.tab}&limit=${encodeURIComponent(els.copyN.value)}&${qs()}`, { text: true });
     try {
       await navigator.clipboard.writeText(text);
-      toast('Список для рієлтора скопійовано — вставте його в лист чи месенджер.');
+      toast(T('Список для рієлтора скопійовано — вставте його в лист чи месенджер.'));
     } catch {
       els.textArea.value = text;
       els.textDlg.showModal();
@@ -1765,19 +1805,19 @@ function renderPill() {
   const m = S.meta;
   let cls = '';
   let text;
-  let title = 'Дані й оновлення';
-  if (!m || S.offline) { cls = 'error'; text = 'Немає зв’язку'; title = 'Сервер недоступний'; }
-  else if (u.running || u.importRunning) { cls = 'running'; text = 'Оновлюю дані…'; }
-  else if (!m.ready) { cls = 'error'; text = 'Немає даних'; }
+  let title = T('Дані й оновлення');
+  if (!m || S.offline) { cls = 'error'; text = T('Немає зв’язку'); title = T('Сервер недоступний'); }
+  else if (u.running || u.importRunning) { cls = 'running'; text = T('Оновлюю дані…'); }
+  else if (!m.ready) { cls = 'error'; text = T('Немає даних'); }
   else {
     const vt = isoOf(m.validTo);
-    text = vt ? `Розклад до ${F.dateShort(vt)}` : 'Розклад PID';
-    if (failedLast(u)) { cls = 'error'; title = `Останнє оновлення не вдалося: ${u.lastError.message ?? ''}`; }
+    text = vt ? T('Розклад до {date}', { date: F.dateShort(vt) }) : T('Розклад PID');
+    if (failedLast(u)) { cls = 'error'; title = T('Останнє оновлення не вдалося: {message}', { message: u.lastError.message ?? '' }); }
   }
   els.dataInfo.className = `data-info${cls ? ` ${cls}` : ''}`;
   els.dataInfo.querySelector('span').textContent = text;
   els.dataInfo.title = title;
-  els.dataInfo.setAttribute('aria-label', `Дані й оновлення: ${text}`);
+  els.dataInfo.setAttribute('aria-label', `${T('Дані й оновлення')}: ${text}`);
 }
 
 function schedulePoll(ms) {
@@ -1838,25 +1878,24 @@ function renderNotReady() {
   S.linesKey = null;
   const u = upd();
   let kind = 'warn';
-  let title = 'Даних ще немає';
+  let title = T('Даних ще немає');
   let html;
   let acts;
   if (u.running || u.importRunning) {
-    title = 'Завантажую дані…';
-    html = 'Розклад PID, адреси RÚIAN і карта OpenStreetMap — разом близько 1 ГБ; перше завантаження триває кілька хвилин.'
-      + ' Карта з’явиться сама, щойно дані будуть готові.';
+    title = T('Завантажую дані…');
+    html = `${T('Розклад PID, адреси RÚIAN і карта OpenStreetMap — разом близько 1 ГБ; перше завантаження триває кілька хвилин.')} ${T('Карта з’явиться сама, щойно дані будуть готові.')}`;
     acts = [];
   } else if (failedLast(u)) {
     kind = 'err';
-    title = 'Не вдалося завантажити дані';
+    title = T('Не вдалося завантажити дані');
     html = esc(u.lastError.message ?? '');
-    acts = [u.enabled ? ['update', 'Спробувати ще раз', true] : ['reload', 'Перевірити ще раз', true]];
+    acts = [u.enabled ? ['update', T('Спробувати ще раз'), true] : ['reload', T('Перевірити ще раз'), true]];
   } else if (u.enabled) {
     html = esc(S.meta?.message ?? '');
-    acts = [['update', 'Завантажити дані', true]];
+    acts = [['update', T('Завантажити дані'), true]];
   } else {
-    html = 'Виконайте <code>npm run import</code> у папці програми (перше завантаження ≈ 1 ГБ), а потім оновіть сторінку.';
-    acts = [['reload', 'Перевірити ще раз', true]];
+    html = T('Виконайте <code>npm run import</code> у папці програми (перше завантаження ≈ 1 ГБ), а потім оновіть сторінку.');
+    acts = [['reload', T('Перевірити ще раз'), true]];
   }
   const sig = JSON.stringify([kind, title, html, acts]);
   if (readySig !== sig || noticeId !== 'ready') {
@@ -1882,7 +1921,7 @@ function restoreInput(el) {
   if (el === els.fTime && !F.validTime(el.value)) { el.value = f.time; return true; }
   if (el === els.fMax && !validMax(el.value)) {
     el.value = f.max;
-    toast(`Максимум хвилин — від 1 до ${S.meta?.limits?.maxMinutesUpperBound ?? 90}.`);
+    toast(T('Максимум хвилин — від 1 до {max}.', { max: S.meta?.limits?.maxMinutesUpperBound ?? 90 }));
     return true;
   }
   return false;
@@ -1924,7 +1963,7 @@ async function runQuery() {
   const ctl = new AbortController();
   S.qCtl = ctl;
   if (S.data) els.list.classList.add('stale');
-  setBusy('query', 'Рахую маршрути…');
+  setBusy('query', T('Рахую маршрути…'));
   try {
     const data = await api(`/api/query?${qs()}`, { signal: ctl.signal });
     if (seq !== S.qSeq) return 'stale';
@@ -1957,16 +1996,16 @@ async function runQuery() {
       const vf = isoOf(err.body.validFrom) ?? isoOf(S.meta?.validFrom);
       const vt = isoOf(err.body.validTo) ?? isoOf(S.meta?.validTo);
       const dd = isoOf(S.meta?.defaults?.date);
-      showNotice('range', 'warn', 'Дата поза розкладом',
-        vf && vt ? `Розклад PID є лише на ${F.dateShort(vf)} – ${F.dateLong(vt)}, тож оберіть дату з цього проміжку.` : esc(err.message),
-        dd ? [['default-date', `Повернутися до ${F.dateShort(dd)}`, true]] : []);
+      showNotice('range', 'warn', T('Дата поза розкладом'),
+        vf && vt ? T('Розклад PID є лише на {from} – {to}, тож оберіть дату з цього проміжку.', { from: F.dateShort(vf), to: F.dateLong(vt) }) : esc(err.message),
+        dd ? [['default-date', T('Повернутися до {date}', { date: F.dateShort(dd) }), true]] : []);
     } else if (err.status === 503) {
       loadAll();
       return 'error';
     } else {
       S.qError = err;
       S.outOfRange = null;
-      showNotice('query', 'err', 'Не вдалося розрахувати', esc(err.message), [['retry', 'Спробувати ще раз', true]]);
+      showNotice('query', 'err', T('Не вдалося розрахувати'), esc(err.message), [['retry', T('Спробувати ще раз'), true]]);
     }
     applyTabToMap();
     renderList();
@@ -2002,7 +2041,7 @@ function loadAll() {
         await loadOnce();
       } while (loadAgain);
     } catch (err) {
-      showNotice('ready', 'err', 'Помилка програми', esc(err.message), [['reload', 'Спробувати ще раз', true]]);
+      showNotice('ready', 'err', T('Помилка програми'), esc(err.message), [['reload', T('Спробувати ще раз'), true]]);
       readySig = '';
       schedulePoll(15000);
     } finally {
@@ -2019,7 +2058,7 @@ async function loadOnce() {
     m = await api('/api/meta');
   } catch (err) {
     S.offline = true;
-    showNotice('ready', 'err', 'Сервер недоступний', esc(err.message), [['reload', 'Спробувати ще раз', true]]);
+    showNotice('ready', 'err', T('Сервер недоступний'), esc(err.message), [['reload', T('Спробувати ще раз'), true]]);
     readySig = '';
     renderPill();
     renderList();
@@ -2052,7 +2091,7 @@ async function loadOnce() {
       buildCells(cells);
       buildDistricts(dists);
     } catch (err) {
-      showNotice('ready', 'err', 'Не вдалося завантажити карту', esc(err.message), [['reload', 'Спробувати ще раз', true]]);
+      showNotice('ready', 'err', T('Не вдалося завантажити карту'), esc(err.message), [['reload', T('Спробувати ще раз'), true]]);
       readySig = '';
       schedulePoll(15000);
       return;

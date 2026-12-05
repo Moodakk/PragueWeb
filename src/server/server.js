@@ -204,8 +204,8 @@ export function createApp(cfg, { updates = true, warm = true } = {}) {
       req.resume();
       if (req.headers['x-malo'] !== '1') throw new HttpError(403, { error: 'forbidden', message: 'Запит відхилено.' });
       if (!updater) throw new HttpError(503, { error: 'disabled', message: 'Оновлення вимкнено.' });
-      if (updater.child) return json(409, { started: false, running: true, message: 'Оновлення вже виконується.' });
-      if (Date.now() - state.lastManual < 2 * 60 * 1000) return json(429, { started: false, message: 'Оновлення запускалося щойно; спробуйте за кілька хвилин.' });
+      if (updater.child) return json(409, { started: false, running: true, error: 'running', message: 'Оновлення вже виконується.' });
+      if (Date.now() - state.lastManual < 2 * 60 * 1000) return json(429, { started: false, error: 'too_soon', message: 'Оновлення запускалося щойно; спробуйте за кілька хвилин.' });
       state.lastManual = Date.now();
       updater.run('manual');
       return json(202, { started: true, update: updateInfo() });

@@ -1,6 +1,16 @@
 // Pure formatting and colour helpers of the UI: no DOM and no Leaflet, so they also run (and are tested) in Node.
+// Texts follow the interface language (js/i18n.js); Ukrainian when run outside a browser.
+import { T, Tn, locale } from './i18n.js';
 
 export const NBSP = '\u00a0';
+
+// Intl formatters of the current language, created once per language.
+const formatters = new Map();
+function intl(name, make) {
+  const key = `${locale()}|${name}`;
+  if (!formatters.has(key)) formatters.set(key, make(locale()));
+  return formatters.get(key);
+}
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
@@ -15,38 +25,37 @@ export function pl(n, one, few, many) {
   return many;
 }
 
-const NF = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });
-export const nf = (n) => NF.format(n);
-export const minTxt = (m) => `${nf(m)}${NBSP}хв`;
-export const trTxt = (n) => (n === 0 ? 'без пересадок' : `${nf(n)}${NBSP}${pl(n, 'пересадка', 'пересадки', 'пересадок')}`);
-/** «з 2 пересадками» — instrumental case after «з». */
-export const trWith = (n) => (n === 0 ? 'без пересадок' : `з ${nf(n)}${NBSP}${pl(n, 'пересадкою', 'пересадками', 'пересадками')}`);
-export const upToTr = (n) => (n === 0 ? 'без пересадок' : n === 1 ? 'до 1 пересадки' : `до ${n} пересадок`);
-export const stopsTxt = (n) => `${n}${NBSP}${pl(n, 'зупинка', 'зупинки', 'зупинок')}`;
-export const zonesTxt = (n) => `${n}${NBSP}${pl(n, 'зона', 'зони', 'зон')}`;
-/** Genitive after «з»: «3 з 5 адрес», «1 з 1 адреси». */
-export const addrWord = (n) => pl(n, 'адреси', 'адрес', 'адрес');
+export const nf = (n) => intl('n', (l) => new Intl.NumberFormat(l, { maximumFractionDigits: 1 })).format(n);
+export const minTxt = (m) => `${nf(m)}${NBSP}${T('хв')}`;
+export const trTxt = (n) => (n === 0 ? T('без пересадок') : `${nf(n)}${NBSP}${Tn(n, 'пересадка|пересадки|пересадок')}`);
+/** «з 2 пересадками», «s 2 přestupy», «with 2 transfers». */
+export const trWith = (n) => (n === 0 ? T('без пересадок')
+  : T('з {n} {transfers}', { n: nf(n), transfers: Tn(n, 'пересадкою|пересадками|пересадками') }).replace(`${nf(n)} `, `${nf(n)}${NBSP}`));
+export const upToTr = (n) => (n === 0 ? T('без пересадок') : T('до {n} {transfers}', { n, transfers: Tn(n, 'пересадки|пересадок|пересадок') }));
+export const stopsTxt = (n) => `${n}${NBSP}${Tn(n, 'зупинка|зупинки|зупинок')}`;
+export const zonesTxt = (n) => `${n}${NBSP}${Tn(n, 'зона|зони|зон')}`;
+/** Word after «з»/«z»/«of»: «3 з 5 адрес», «1 z 1 adresy», «3 of 5 addresses». */
+export const addrWord = (n) => Tn(n, 'адреси|адрес|адрес');
 
 export function meters(m) {
   const v = Math.max(0, Number(m) || 0);
-  if (v >= 1000) return `${nf(Math.round(v / 100) / 10)}${NBSP}км`;
-  if (v < 10) return `${Math.round(v)}${NBSP}м`;
-  return `${Math.round(v / 10) * 10}${NBSP}м`;
+  if (v >= 1000) return `${nf(Math.round(v / 100) / 10)}${NBSP}${T('км')}`;
+  if (v < 10) return `${Math.round(v)}${NBSP}${T('м')}`;
+  return `${Math.round(v / 10) * 10}${NBSP}${T('м')}`;
 }
 
 /** Short duration: seconds below a minute, whole minutes otherwise. */
 export function dur(s) {
   const v = Math.max(0, Number(s) || 0);
-  return v < 60 ? `${Math.round(v)}${NBSP}с` : minTxt(Math.round(v / 60));
+  return v < 60 ? `${Math.round(v)}${NBSP}${T('с')}` : minTxt(Math.round(v / 60));
 }
 
-const PF = new Intl.NumberFormat('uk-UA', { style: 'percent', maximumFractionDigits: 0 });
 /** Share as a percentage that never rounds a partial result to 0 % or 100 %. */
 export function pct(x) {
   let v = Math.round(x * 100);
   if (v === 100 && x < 1) v = 99;
   if (v === 0 && x > 0) v = 1;
-  return PF.format(v / 100);
+  return intl('pct', (l) => new Intl.NumberFormat(l, { style: 'percent', maximumFractionDigits: 0 })).format(v / 100);
 }
 
 // ------------------------------------------------------------------ dates (ISO yyyy-mm-dd, calendar days in UTC)
@@ -56,23 +65,20 @@ export const isoDate = (iso) => new Date(`${iso}T12:00:00Z`);
 export const validIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '') && !Number.isNaN(+isoDate(s)) && isoDate(s).toISOString().slice(0, 10) === s;
 export const validTime = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s ?? '');
 
-const DF_WD = new Intl.DateTimeFormat('uk-UA', { weekday: 'short', timeZone: 'UTC' });
-const DF_DAY = new Intl.DateTimeFormat('uk-UA', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const DF_LONG = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const DF_SHORT = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const DF_STAMP = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' });
+const date = (name, opts) => intl(name, (l) => new Intl.DateTimeFormat(l, { timeZone: 'UTC', ...opts }));
 
-export const weekdayTxt = (iso) => DF_WD.format(isoDate(iso));
+export const weekdayTxt = (iso) => date('wd', { weekday: 'short' }).format(isoDate(iso));
 /** «пн, 7 грудня» */
-export const dayTxt = (iso) => DF_DAY.format(isoDate(iso));
+export const dayTxt = (iso) => date('day', { weekday: 'short', day: 'numeric', month: 'long' }).format(isoDate(iso));
 /** «7 грудня 2026 р.» */
-export const dateLong = (iso) => DF_LONG.format(isoDate(iso));
+export const dateLong = (iso) => date('long', { day: 'numeric', month: 'long', year: 'numeric' }).format(isoDate(iso));
 /** «7 груд.» */
-export const dateShort = (iso) => DF_SHORT.format(isoDate(iso));
+export const dateShort = (iso) => date('short', { day: 'numeric', month: 'short' }).format(isoDate(iso));
 /** Moment (ISO timestamp) in Prague time: «4 груд., 04:30». */
 export function stamp(ts) {
   const d = new Date(ts);
-  return ts && !Number.isNaN(+d) ? DF_STAMP.format(d) : '—';
+  const f = date('stamp', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' });
+  return ts && !Number.isNaN(+d) ? f.format(d) : '—';
 }
 
 /** Easter Sunday (anonymous Gregorian algorithm) as UTC milliseconds. */
@@ -155,10 +161,21 @@ export function inkOn(bg) {
 
 export const MODE_COLORS = { tram: '#7a0603', metro: '#1f6fb2', train: '#2b2b80', bus: '#007da8', ferry: '#00aaaa', funicular: '#a0522d', trolleybus: '#80a0c0' };
 const METRO = { A: '#00a562', B: '#f8b322', C: '#cf003d' };
-export const MODE_UK = {
-  tram: 'трамвай', metro: 'метро', train: 'поїзд', bus: 'автобус', ferry: 'пором', funicular: 'фунікулер',
-  trolleybus: 'тролейбус', cable: 'канатна дорога', gondola: 'канатна дорога', monorail: 'монорейка',
-};
+/** Name of a transport mode in the interface language (null for an unknown mode). */
+export function modeName(mode) {
+  switch (mode) {
+    case 'tram': return T('трамвай');
+    case 'metro': return T('метро');
+    case 'train': return T('поїзд');
+    case 'bus': return T('автобус');
+    case 'ferry': return T('пором');
+    case 'funicular': return T('фунікулер');
+    case 'trolleybus': return T('тролейбус');
+    case 'cable': case 'gondola': return T('канатна дорога');
+    case 'monorail': return T('монорейка');
+    default: return null;
+  }
+}
 
 /** Mode and night flag of a line from its number alone (fallback when the line is not in the loaded line list). */
 export function guessLine(line) {

@@ -286,7 +286,7 @@ export class Engine {
     }
     const sources = pointSources(B, this.split, this.cfg, near.edge, near.t, near.dist);
     return {
-      kind: 'point', label: street ? `Точка на карті біля вулиці ${street}` : 'Точка на карті',
+      kind: 'point', label: street ? `Точка на карті біля вулиці ${street}` : 'Точка на карті', street,
       lat, lon, district: d >= 0 ? this.BJ.districts[d].nazev : null, districtIndex: d, part: null,
       snapDistance: Math.round(near.dist), snap: this.snapInfo(near.edge, near.t), sources, access: this.access(sources),
     };

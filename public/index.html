@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Де жити: доїзд до MALO CLINIC у Празі</title>
+  <title data-i18n>Де жити: доїзд до MALO CLINIC у Празі</title>
   <meta name="description" content="Карта доїзду громадським транспортом PID до MALO CLINIC Prague: зони, міські частини та зупинки з дорогою до 60 хвилин і не більше двох пересадок.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 31'%3E%3Crect width='9' height='9' rx='1.5' fill='%2366bd63'/%3E%3Crect x='11' width='9' height='9' rx='1.5' fill='%231a9850'/%3E%3Crect x='22' width='9' height='9' rx='1.5' fill='%23a6d96a'/%3E%3Crect y='11' width='9' height='9' rx='1.5' fill='%231a9850'/%3E%3Crect x='11' y='11' width='9' height='9' rx='1.5' fill='%23b3124e'/%3E%3Crect x='22' y='11' width='9' height='9' rx='1.5' fill='%2366bd63'/%3E%3Crect y='22' width='9' height='9' rx='1.5' fill='%23fee08b'/%3E%3Crect x='11' y='22' width='9' height='9' rx='1.5' fill='%2366bd63'/%3E%3Crect x='22' y='22' width='9' height='9' rx='1.5' fill='%23fdae61'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
@@ -14,50 +14,51 @@
     <div class="brand">
       <span class="mark" aria-hidden="true"><i style="background:#66bd63"></i><i style="background:#1a9850"></i><i style="background:#a6d96a"></i><i style="background:#1a9850"></i><i style="background:#b3124e"></i><i style="background:#66bd63"></i><i style="background:#fee08b"></i><i style="background:#66bd63"></i><i style="background:#fdae61"></i></span>
       <div>
-        <h1>Де жити: доїзд до <span id="clinicName">MALO CLINIC</span></h1>
-        <div class="brand-sub"><span id="clinicAddr">Kateřinská 487/18, Praha 2</span> · громадський транспорт PID</div>
+        <h1 data-i18n>Де жити: доїзд до <span id="clinicName">MALO CLINIC</span></h1>
+        <div class="brand-sub" data-i18n><span id="clinicAddr">Kateřinská 487/18, Praha 2</span> · громадський транспорт PID</div>
       </div>
     </div>
 
     <form id="filters" class="filters" autocomplete="off" onsubmit="return false">
       <label class="f">
-        <span>Дата <em id="fWeekday" class="wd"></em></span>
+        <span data-i18n>Дата <em id="fWeekday" class="wd"></em></span>
         <input type="date" id="fDate" required>
       </label>
       <label class="f">
-        <span>Бути в клініці до</span>
+        <span data-i18n>Бути в клініці до</span>
         <input type="time" id="fTime" step="60" required>
       </label>
       <label class="f f-num">
-        <span>Макс. хвилин</span>
+        <span data-i18n>Макс. хвилин</span>
         <input type="number" id="fMax" min="1" max="90" step="1" inputmode="numeric" required>
       </label>
       <label class="f">
-        <span>Пересадок</span>
+        <span data-i18n>Пересадок</span>
         <select id="fTr">
-          <option value="0">лише прямі</option>
-          <option value="1">до 1</option>
-          <option value="2">до 2</option>
+          <option value="0" data-i18n>лише прямі</option>
+          <option value="1" data-i18n>до 1</option>
+          <option value="2" data-i18n>до 2</option>
         </select>
       </label>
       <div class="f">
-        <span id="sortLabel">Порядок</span>
+        <span id="sortLabel" data-i18n>Порядок</span>
         <div class="seg" id="fSort" role="radiogroup" aria-labelledby="sortLabel">
-          <button type="button" data-v="transfers" role="radio" aria-checked="true">Менше пересадок</button>
-          <button type="button" data-v="fastest" role="radio" aria-checked="false">Найшвидше</button>
+          <button type="button" data-v="transfers" role="radio" aria-checked="true" data-i18n>Менше пересадок</button>
+          <button type="button" data-v="fastest" role="radio" aria-checked="false" data-i18n>Найшвидше</button>
         </div>
       </div>
     </form>
 
     <div class="search" id="search">
       <input type="search" id="q" placeholder="Перевірити адресу або зупинку…" aria-label="Пошук адреси або зупинки"
-        autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="qList" aria-autocomplete="list">
+        autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="qList" aria-autocomplete="list" data-i18n>
       <ul id="qList" class="dropdown" role="listbox" hidden></ul>
     </div>
 
     <div class="top-actions">
-      <button type="button" id="dataInfo" class="data-info" title="Дані й оновлення"><i class="dot"></i><span>Завантаження…</span></button>
-      <button type="button" id="helpBtn" class="btn ghost">Довідка</button>
+      <button type="button" id="dataInfo" class="data-info" title="Дані й оновлення" data-i18n><i class="dot"></i><span data-i18n>Завантаження…</span></button>
+      <div id="langs" class="langs" role="group" aria-label="Мова" data-i18n></div>
+      <button type="button" id="helpBtn" class="btn ghost" data-i18n>Довідка</button>
     </div>
   </header>
 
@@ -66,55 +67,55 @@
       <div id="notice" class="notice" hidden></div>
 
       <div id="listView" class="list-view">
-        <nav class="tabs" role="tablist" aria-label="Списки результатів">
-          <button type="button" role="tab" id="tab-zones" data-tab="zones" aria-controls="panel" aria-selected="true">Зони <span class="cnt"></span></button>
-          <button type="button" role="tab" id="tab-districts" data-tab="districts" aria-controls="panel" aria-selected="false" tabindex="-1">Райони <span class="cnt"></span></button>
-          <button type="button" role="tab" id="tab-stops" data-tab="stops" aria-controls="panel" aria-selected="false" tabindex="-1">Зупинки <span class="cnt"></span></button>
+        <nav class="tabs" role="tablist" aria-label="Списки результатів" data-i18n>
+          <button type="button" role="tab" id="tab-zones" data-tab="zones" aria-controls="panel" aria-selected="true" data-i18n>Зони <span class="cnt"></span></button>
+          <button type="button" role="tab" id="tab-districts" data-tab="districts" aria-controls="panel" aria-selected="false" tabindex="-1" data-i18n>Райони <span class="cnt"></span></button>
+          <button type="button" role="tab" id="tab-stops" data-tab="stops" aria-controls="panel" aria-selected="false" tabindex="-1" data-i18n>Зупинки <span class="cnt"></span></button>
         </nav>
         <div id="panel" role="tabpanel" aria-labelledby="tab-zones">
         <div class="summary" id="summary" aria-live="polite"></div>
         <div class="list-tools">
-          <input type="search" id="listFilter" placeholder="Фільтр: район, вулиця, зупинка, лінія…" aria-label="Фільтр списку" spellcheck="false">
-          <div class="export" role="group" aria-label="Для рієлтора">
-            <button type="button" id="copyBtn" class="btn" title="Скопіювати короткий список чеською з поточними фільтрами">Копіювати для рієлтора (CZ)</button>
-            <select id="copyN" title="Скільки позицій скопіювати" aria-label="Кількість позицій">
+          <input type="search" id="listFilter" placeholder="Фільтр: район, вулиця, зупинка, лінія…" aria-label="Фільтр списку" spellcheck="false" data-i18n>
+          <div class="export" role="group" aria-label="Для рієлтора" data-i18n>
+            <button type="button" id="copyBtn" class="btn" title="Скопіювати короткий список чеською з поточними фільтрами" data-i18n>Копіювати для рієлтора (CZ)</button>
+            <select id="copyN" title="Скільки позицій скопіювати" aria-label="Кількість позицій" data-i18n>
               <option>10</option><option selected>15</option><option>25</option><option>50</option>
             </select>
-            <a id="csvBtn" class="btn" href="#" download title="Повний список у CSV з тими самими фільтрами">CSV</a>
+            <a id="csvBtn" class="btn" href="#" download title="Повний список у CSV з тими самими фільтрами" data-i18n>CSV</a>
           </div>
         </div>
         <ol class="list" id="list"></ol>
         </div>
       </div>
 
-      <section id="detail" class="detail" hidden aria-label="Подробиці">
+      <section id="detail" class="detail" hidden aria-label="Подробиці" data-i18n>
         <div class="detail-head">
-          <button type="button" id="backBtn" class="btn ghost">← До списку</button>
-          <button type="button" id="mapBtn" class="btn ghost map-jump">Карта <span aria-hidden="true">↑</span></button>
+          <button type="button" id="backBtn" class="btn ghost" data-i18n>← До списку</button>
+          <button type="button" id="mapBtn" class="btn ghost map-jump" data-i18n>Карта <span aria-hidden="true">↑</span></button>
         </div>
         <div id="detailBody" class="detail-body"></div>
       </section>
     </aside>
 
     <div class="map-wrap">
-      <div id="map" role="application" aria-label="Карта Праги з часом доїзду"></div>
+      <div id="map" role="application" aria-label="Карта Праги з часом доїзду" data-i18n></div>
       <div class="map-tools">
-        <button type="button" id="pointBtn" class="btn map-btn" aria-pressed="false" title="Клацніть на карті, щоб розрахувати маршрут від найближчого будинку (або правий клік)"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.6s4.6-4.2 4.6-8A4.6 4.6 0 0 0 3.4 6.6c0 3.8 4.6 8 4.6 8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="8" cy="6.5" r="1.7" fill="currentColor"/></svg><span>Перевірити будинок на карті</span></button>
+        <button type="button" id="pointBtn" class="btn map-btn" aria-pressed="false" title="Клацніть на карті, щоб розрахувати маршрут від найближчого будинку (або правий клік)" data-i18n><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.6s4.6-4.2 4.6-8A4.6 4.6 0 0 0 3.4 6.6c0 3.8 4.6 8 4.6 8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="8" cy="6.5" r="1.7" fill="currentColor"/></svg><span data-i18n>Перевірити будинок на карті</span></button>
       </div>
-      <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText">Рахую маршрути…</span></div>
+      <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText" data-i18n>Рахую маршрути…</span></div>
     </div>
   </main>
 
   <dialog id="help" class="dlg" aria-labelledby="helpTitle">
-    <form method="dialog" class="dlg-close"><button class="btn ghost" aria-label="Закрити">✕</button></form>
-    <h2 id="helpTitle">Довідка</h2>
+    <form method="dialog" class="dlg-close"><button class="btn ghost" aria-label="Закрити" data-i18n>✕</button></form>
+    <h2 id="helpTitle" data-i18n>Довідка</h2>
     <div id="helpBody"></div>
   </dialog>
 
   <dialog id="textDlg" class="dlg" aria-labelledby="textTitle">
-    <form method="dialog" class="dlg-close"><button class="btn ghost" aria-label="Закрити">✕</button></form>
-    <h2 id="textTitle">Текст для рієлтора</h2>
-    <p class="muted">Автоматично скопіювати не вдалося — виділіть текст і натисніть Ctrl+C.</p>
+    <form method="dialog" class="dlg-close"><button class="btn ghost" aria-label="Закрити" data-i18n>✕</button></form>
+    <h2 id="textTitle" data-i18n>Текст для рієлтора</h2>
+    <p class="muted" data-i18n>Автоматично скопіювати не вдалося — виділіть текст і натисніть Ctrl+C.</p>
     <textarea id="textArea" readonly rows="16"></textarea>
   </dialog>
 
