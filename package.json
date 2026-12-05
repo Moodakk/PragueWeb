@@ -13,6 +13,7 @@
     "verify": "node scripts/verify.js",
     "start": "node scripts/start.js",
     "build:win": "node scripts/build-win.js",
+    "install:win": "node scripts/install-win.js",
     "test": "node --test"
   },
   "dependencies": {

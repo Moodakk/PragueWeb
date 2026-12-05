@@ -81,7 +81,7 @@ sealed class MainForm : Form
         this.debug = debug;
         dataDir = DataDir(baseDir);
         Text = Program.Title;
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon = AppIcon();
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         Size = new Size(area.Width * 4 / 5, area.Height * 17 / 20);
         StartPosition = FormStartPosition.CenterScreen;
@@ -96,6 +96,19 @@ sealed class MainForm : Form
         Controls.Add(web);
         Load += OnLoad;
         FormClosing += delegate { StopServer(); };
+    }
+
+    // The embedded .ico holds every size, so the title bar and taskbar stay sharp at any display scaling
+    // (ExtractAssociatedIcon gives only 32 × 32, which Windows blurs when it upscales it).
+    static Icon AppIcon()
+    {
+        try
+        {
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MaloCommute.ico"))
+                if (s != null) return new Icon(s);
+        }
+        catch (Exception) { }
+        return Icon.ExtractAssociatedIcon(Application.ExecutablePath);
     }
 
     // Portable by default: data lives next to the program; a read-only folder (e.g. Program Files) falls back to %LOCALAPPDATA%.
